@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="SnapShop" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <title>Snap & Shop</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@latest"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js');
+      });
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; min-height: 100dvh; }
+    .container { max-width: 1000px; margin: 0 auto; padding: 1rem; }
+    h1 { text-align: center; font-size: 1.5rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+    h1 span { background: #f59e0b; color: #000; font-size: 0.65rem; padding: 0.15rem 0.5rem; border-radius: 999px; font-weight: 600; vertical-align: middle; }
+    .subtitle { text-align: center; color: #94a3b8; margin-bottom: 1rem; font-size: 0.85rem; }
+    .controls { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; margin-bottom: 0.75rem; }
+    .btn { background: #2563eb; color: #fff; border: none; padding: 0.6rem 1rem; border-radius: 0.5rem; cursor: pointer; font-size: 0.85rem; font-weight: 500; transition: background 0.2s; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    .btn:hover { background: #1d4ed8; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary { background: #334155; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-danger { background: #dc2626; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-success { background: #16a34a; }
+    .btn-success:hover { background: #15803d; }
+    .btn-sm { padding: 0.35rem 0.65rem; font-size: 0.75rem; }
+    .btn-xs { padding: 0.25rem 0.5rem; font-size: 0.7rem; }
+    input[type="file"] { display: none; }
+    .main-layout { display: flex; gap: 1rem; }
+    .left-panel { flex: 1; min-width: 0; }
+    .right-panel { width: 240px; flex-shrink: 0; }
+    .image-wrapper { position: relative; display: inline-block; max-width: 100%; }
+    .canvas-wrapper { text-align: center; }
+    #imageCanvas { width: 100%; border-radius: 0.5rem; border: 2px solid #334155; display: none; }
+    #video { width: 100%; border-radius: 0.5rem; border: 2px solid #334155; display: none; }
+    #status { text-align: center; padding: 0.6rem; color: #94a3b8; font-size: 0.85rem; }
+    .results { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+    .result-card { background: #1e293b; border-radius: 0.5rem; padding: 0.65rem 0.75rem; }
+    .result-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4rem; flex-wrap: wrap; gap: 0.25rem; }
+    .result-label { font-weight: 600; text-transform: capitalize; font-size: 0.95rem; }
+    .result-conf { color: #93c5fd; font-size: 0.8rem; }
+    .result-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
+    .store-link { text-decoration: none; padding: 0.25rem 0.5rem; border-radius: 0.3rem; font-size: 0.7rem; font-weight: 600; transition: opacity 0.2s; color: #fff; }
+    .store-link:hover { opacity: 0.8; }
+    .store-amazon { background: #f59e0b; color: #000; }
+    .store-ebay { background: #e53238; }
+    .store-walmart { background: #0071dc; }
+    .store-bestbuy { background: #0046be; }
+    .store-target { background: #cc0000; }
+    .store-aliexpress { background: #e62e04; }
+    .store-etsy { background: #f1641e; }
+    .btn-compare { background: transparent; border: 1px solid #64748b; color: #94a3b8; padding: 0.25rem 0.5rem; border-radius: 0.3rem; font-size: 0.7rem; cursor: pointer; }
+    .btn-compare:hover { border-color: #94a3b8; color: #e2e8f0; }
+    .compare-section { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid #334155; }
+    .compare-section summary { cursor: pointer; font-size: 0.75rem; color: #94a3b8; }
+    .compare-links { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.35rem; }
+    .compare-link { text-decoration: none; padding: 0.2rem 0.45rem; border-radius: 0.25rem; font-size: 0.65rem; background: #334155; color: #cbd5e1; }
+    .compare-link:hover { background: #475569; }
+    .no-objects { text-align: center; color: #64748b; padding: 1rem; font-size: 0.85rem; }
+
+    .panel-card { background: #1e293b; border-radius: 0.5rem; padding: 0.75rem; margin-bottom: 0.75rem; }
+    .panel-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: space-between; }
+    .history-list { max-height: 350px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; }
+    .history-item { background: #0f172a; border-radius: 0.3rem; padding: 0.4rem; cursor: pointer; transition: background 0.2s; border: 2px solid transparent; }
+    .history-item:hover { background: #1e293b; }
+    .history-item.active { border-color: #2563eb; }
+    .history-item img { width: 100%; height: 60px; object-fit: cover; border-radius: 0.2rem; margin-bottom: 0.2rem; }
+    .history-item .h-label { font-size: 0.7rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-item .h-date { font-size: 0.6rem; color: #64748b; }
+    .history-empty { text-align: center; color: #64748b; font-size: 0.8rem; padding: 0.75rem; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #1e293b; border-radius: 2px; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 2px; }
+
+    @media (max-width: 700px) {
+      .main-layout { flex-direction: column; }
+      .right-panel { width: 100%; }
+      .right-panel .history-list { max-height: 200px; flex-direction: row; overflow-x: auto; }
+      .right-panel .history-item { min-width: 120px; flex-shrink: 0; }
+      .right-panel .history-item img { height: 50px; }
+      h1 { font-size: 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Snap & Shop <span>PWA</span></h1>
+    <p class="subtitle">Snap a photo &rarr; identify objects &rarr; compare prices &amp; buy</p>
+
+    <div class="controls">
+      <button class="btn" id="uploadBtn">Upload</button>
+      <button class="btn btn-secondary" id="cameraBtn">Camera</button>
+      <button class="btn btn-success" id="detectBtn" disabled>Detect</button>
+      <input type="file" id="fileInput" accept="image/*" capture="environment" />
+    </div>
+
+    <div id="status">Loading model...</div>
+
+    <div class="main-layout">
+      <div class="left-panel">
+        <div class="canvas-wrapper">
+          <div class="image-wrapper">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="imageCanvas"></canvas>
+          </div>
+        </div>
+        <div class="results" id="results"></div>
+      </div>
+
+      <div class="right-panel">
+        <div class="panel-card">
+          <div class="panel-title">
+            <span>History</span>
+            <button class="btn btn-danger btn-xs" id="clearHistoryBtn">Clear</button>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORES = [
+      { id: 'amazon',    label: 'Amazon',    className: 'store-amazon',    url: q => `https://www.amazon.com/s?k=${q}` },
+      { id: 'ebay',      label: 'eBay',      className: 'store-ebay',      url: q => `https://www.ebay.com/sch/i.html?_nkw=${q}` },
+      { id: 'walmart',   label: 'Walmart',   className: 'store-walmart',   url: q => `https://www.walmart.com/search?q=${q}` },
+      { id: 'bestbuy',   label: 'Best Buy',  className: 'store-bestbuy',  url: q => `https://www.bestbuy.com/site/searchpage.jsp?st=${q}` },
+      { id: 'target',    label: 'Target',    className: 'store-target',   url: q => `https://www.target.com/s?searchTerm=${q}` },
+      { id: 'aliexpress',label: 'AliExpress',className: 'store-aliexpress',url: q => `https://www.aliexpress.com/wholesale?SearchText=${q}` },
+      { id: 'etsy',      label: 'Etsy',      className: 'store-etsy',     url: q => `https://www.etsy.com/search?q=${q}` },
+    ];
+
+    const COMPARE_SITES = [
+      { label: 'Google Shopping', url: q => `https://www.google.com/search?tbm=shop&q=${q}` },
+      { label: 'PriceGrabber',    url: q => `https://www.pricegrabber.com/search.php?search=${q}` },
+      { label: 'Shopzilla',       url: q => `https://www.shopzilla.com/search?query=${q}` },
+      { label: 'CamelCamelCamel', url: q => `https://camelcamelcamel.com/search?q=${q}` },
+      { label: 'PriceRunner',     url: q => `https://www.pricerunner.com/search?q=${q}` },
+    ];
+
+    let model = null;
+    let currentImage = null;
+    let stream = null;
+    let history = JSON.parse(localStorage.getItem('detectHistory') || '[]');
+    let currentPredictions = [];
+
+    const fileInput = document.getElementById('fileInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const cameraBtn = document.getElementById('cameraBtn');
+    const detectBtn = document.getElementById('detectBtn');
+    const canvas = document.getElementById('imageCanvas');
+    const ctx = canvas.getContext('2d');
+    const video = document.getElementById('video');
+    const statusEl = document.getElementById('status');
+    const resultsEl = document.getElementById('results');
+    const historyListEl = document.getElementById('historyList');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+    async function loadModel() {
+      try {
+        model = await cocoSsd.load();
+        statusEl.textContent = 'Ready. Upload or snap a photo.';
+        detectBtn.disabled = false;
+      } catch (err) {
+        statusEl.textContent = 'Failed to load model: ' + err.message;
+      }
+    }
+
+    function saveToHistory(imageDataUrl, predictions) {
+      const entry = {
+        id: Date.now(),
+        date: new Date().toLocaleString(),
+        image: imageDataUrl,
+        objects: predictions.map(p => ({ label: p.class, confidence: p.score }))
+      };
+      history.unshift(entry);
+      if (history.length > 50) history = history.slice(0, 50);
+      localStorage.setItem('detectHistory', JSON.stringify(history));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (history.length === 0) {
+        historyListEl.innerHTML = '<div class="history-empty">No saved detections yet.</div>';
+        return;
+      }
+      historyListEl.innerHTML = history.map(item => {
+        const labels = item.objects.map(o => o.label).join(', ');
+        return `
+          <div class="history-item" data-id="${item.id}">
+            <img src="${item.image}" alt="capture" loading="lazy" />
+            <div class="h-label">${labels}</div>
+            <div class="h-date">${item.date}</div>
+          </div>
+        `;
+      }).join('');
+
+      historyListEl.querySelectorAll('.history-item').forEach(el => {
+        el.addEventListener('click', () => {
+          const entry = history.find(h => h.id === Number(el.dataset.id));
+          if (entry) restoreHistoryEntry(entry, el);
+        });
+      });
+    }
+
+    function restoreHistoryEntry(entry, el) {
+      historyListEl.querySelectorAll('.history-item').forEach(e => e.classList.remove('active'));
+      el.classList.add('active');
+
+      const img = new Image();
+      img.onload = () => {
+        currentImage = img;
+        video.style.display = 'none';
+        canvas.style.display = 'block';
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        ctx.drawImage(img, 0, 0);
+        currentPredictions = entry.objects.map(o => ({
+          class: o.label,
+          score: o.confidence,
+          bbox: [0, 0, 0, 0]
+        }));
+        showResults(currentPredictions);
+        statusEl.textContent = `Restored detection from ${entry.date}`;
+      };
+      img.src = entry.image;
+    }
+
+    function drawBoundingBoxes(predictions) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (currentImage) {
+        ctx.drawImage(currentImage, 0, 0, canvas.width, canvas.height);
+      }
+      for (const pred of predictions) {
+        const [x, y, w, h] = pred.bbox;
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = Math.max(2, Math.min(4, canvas.width / 200));
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = '#2563eb';
+        const label = `${pred.class} ${(pred.score*100).toFixed(0)}%`;
+        ctx.font = `${Math.max(12, Math.min(16, canvas.width / 50))}px -apple-system, sans-serif`;
+        const tw = ctx.measureText(label).width;
+        ctx.fillRect(x, y - 26, tw + 12, 26);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x + 6, y - 8);
+      }
+    }
+
+    function openAllStores(label) {
+      const q = encodeURIComponent(label);
+      for (const store of STORES) {
+        window.open(store.url(q), '_blank');
+      }
+    }
+
+    function showResults(predictions) {
+      resultsEl.innerHTML = '';
+      if (predictions.length === 0) {
+        resultsEl.innerHTML = '<div class="no-objects">No objects detected</div>';
+        return;
+      }
+
+      const unique = {};
+      for (const p of predictions) {
+        const label = p.class.toLowerCase();
+        if (!unique[label] || unique[label].score < p.score) {
+          unique[label] = p;
+        }
+      }
+      const deduped = Object.values(unique);
+
+      for (const pred of deduped) {
+        const label = pred.class;
+        const conf = (pred.score * 100).toFixed(1);
+        const q = encodeURIComponent(label);
+
+        const card = document.createElement('div');
+        card.className = 'result-card';
+
+        card.innerHTML = `
+          <div class="result-header">
+            <div>
+              <span class="result-label">${label}</span>
+              <span class="result-conf">${conf}%</span>
+            </div>
+            <div class="result-actions">
+              <button class="btn-compare" data-label="${label}">Compare All Stores</button>
+            </div>
+          </div>
+          <div class="result-actions">
+            ${STORES.map(s => `<a class="store-link ${s.className}" href="${s.url(q)}" target="_blank" rel="noopener">${s.label}</a>`).join('')}
+          </div>
+          <details class="compare-section">
+            <summary>Compare prices on other sites</summary>
+            <div class="compare-links">
+              ${COMPARE_SITES.map(c => `<a class="compare-link" href="${c.url(q)}" target="_blank" rel="noopener">${c.label}</a>`).join('')}
+            </div>
+          </details>
+        `;
+
+        card.querySelector('.btn-compare').addEventListener('click', (e) => {
+          e.preventDefault();
+          openAllStores(e.target.dataset.label);
+        });
+
+        resultsEl.appendChild(card);
+      }
+
+      const compareAllBtn = document.createElement('button');
+      compareAllBtn.className = 'btn btn-secondary';
+      compareAllBtn.textContent = 'Open All Stores for All Items';
+      compareAllBtn.style.marginTop = '0.5rem';
+      compareAllBtn.style.width = '100%';
+      compareAllBtn.addEventListener('click', () => {
+        const seen = new Set();
+        for (const pred of predictions) {
+          const label = pred.class.toLowerCase();
+          if (!seen.has(label)) {
+            seen.add(label);
+            openAllStores(pred.class);
+          }
+        }
+      });
+      resultsEl.appendChild(compareAllBtn);
+    }
+
+    async function detect() {
+      if (!model || !currentImage) return;
+      statusEl.textContent = 'Detecting objects...';
+      detectBtn.disabled = true;
+
+      canvas.width = currentImage.naturalWidth || currentImage.videoWidth;
+      canvas.height = currentImage.naturalHeight || currentImage.videoHeight;
+      canvas.style.display = 'block';
+      video.style.display = 'none';
+      ctx.drawImage(currentImage, 0, 0, canvas.width, canvas.height);
+
+      try {
+        const predictions = await model.detect(canvas);
+        currentPredictions = predictions;
+        drawBoundingBoxes(predictions);
+        showResults(predictions);
+        statusEl.textContent = `Found ${predictions.length} object(s)`;
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+        saveToHistory(dataUrl, predictions);
+      } catch (err) {
+        statusEl.textContent = 'Detection error: ' + err.message;
+      }
+      detectBtn.disabled = false;
+    }
+
+    uploadBtn.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      stopCamera();
+      const img = new Image();
+      img.onload = () => {
+        currentImage = img;
+        video.style.display = 'none';
+        canvas.style.display = 'block';
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        ctx.drawImage(img, 0, 0);
+        resultsEl.innerHTML = '';
+        statusEl.textContent = 'Image loaded. Tap "Detect".';
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    cameraBtn.addEventListener('click', async () => {
+      stopCamera();
+      resultsEl.innerHTML = '';
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        video.srcObject = stream;
+        video.style.display = 'block';
+        canvas.style.display = 'none';
+        statusEl.textContent = 'Camera active. Tap "Detect" to capture.';
+        currentImage = video;
+      } catch (err) {
+        statusEl.textContent = 'Camera error: ' + err.message;
+      }
+    });
+
+    detectBtn.addEventListener('click', detect);
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.style.display = 'none';
+    }
+
+    clearHistoryBtn.addEventListener('click', () => {
+      if (confirm('Clear all saved detections?')) {
+        history = [];
+        localStorage.removeItem('detectHistory');
+        renderHistory();
+      }
+    });
+
+    renderHistory();
+    loadModel();
+  </script>
+</body>
+</html>

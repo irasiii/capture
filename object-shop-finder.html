@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snap &amp; Shop — Identify Any Item</title>
+<style>
+  :root {
+    --bg: #0f1220;
+    --card: #1a1f35;
+    --card2: #232a4a;
+    --accent: #ffb84d;
+    --accent2: #6c8cff;
+    --text: #eef0fa;
+    --muted: #9aa3c7;
+    --ok: #4ade80;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: linear-gradient(160deg, #0f1220 0%, #161b33 100%);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px 60px;
+  }
+  .app { width: 100%; max-width: 520px; }
+  header { text-align: center; margin-bottom: 20px; }
+  header h1 { font-size: 1.6rem; letter-spacing: .5px; }
+  header h1 span { color: var(--accent); }
+  header p { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+
+  .drop {
+    background: var(--card);
+    border: 2px dashed #3a4370;
+    border-radius: 16px;
+    padding: 28px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+  }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: var(--card2); }
+  .drop .icon { font-size: 2.4rem; }
+  .drop p { color: var(--muted); margin-top: 8px; font-size: .9rem; }
+  .drop strong { color: var(--text); }
+  input[type=file] { display: none; }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 12px; }
+  .btn {
+    flex: 1;
+    border: none;
+    border-radius: 12px;
+    padding: 13px 10px;
+    font-size: .95rem;
+    font-weight: 600;
+    cursor: pointer;
+    color: #101223;
+    background: var(--accent);
+    transition: transform .1s, opacity .2s;
+  }
+  .btn.secondary { background: var(--accent2); color: #fff; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .preview-wrap { margin-top: 18px; display: none; }
+  .preview-wrap.show { display: block; }
+  #preview {
+    width: 100%;
+    border-radius: 16px;
+    max-height: 320px;
+    object-fit: contain;
+    background: #000;
+  }
+
+  .status {
+    margin-top: 14px;
+    text-align: center;
+    color: var(--muted);
+    font-size: .9rem;
+    min-height: 20px;
+  }
+  .status.loading::after {
+    content: "";
+    display: inline-block;
+    width: 12px; height: 12px;
+    margin-left: 8px;
+    border: 2px solid var(--accent);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .progress {
+    margin-top: 10px;
+    height: 6px;
+    border-radius: 3px;
+    background: #2c3560;
+    overflow: hidden;
+    display: none;
+  }
+  .progress.show { display: block; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+
+  .results { margin-top: 16px; display: none; }
+  .results.show { display: block; }
+
+  .headline {
+    background: var(--card2);
+    border: 1px solid #3a4370;
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .headline .engine {
+    display: inline-block;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+    color: #101223;
+    background: var(--accent);
+    border-radius: 6px;
+    padding: 2px 8px;
+    margin-bottom: 8px;
+  }
+  .headline .engine.pro { background: var(--ok); }
+  .headline .item { font-size: 1.15rem; font-weight: 700; text-transform: capitalize; }
+  .headline .brand { color: var(--accent); font-size: .95rem; margin-top: 3px; font-weight: 600; }
+
+  .results h2 { font-size: .95rem; color: var(--muted); font-weight: 600; margin: 12px 0 8px; }
+  .pred {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--card);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color .15s;
+  }
+  .pred:hover { border-color: #3a4370; }
+  .pred.selected { border-color: var(--accent); }
+  .pred .name { flex: 1; font-weight: 600; text-transform: capitalize; }
+  .pred .conf { color: var(--ok); font-size: .85rem; font-weight: 700; }
+
+  .search-box { margin-top: 14px; }
+  .search-box label { font-size: .85rem; color: var(--muted); display: block; margin-bottom: 6px; }
+  .search-box input {
+    width: 100%;
+    padding: 13px 14px;
+    border-radius: 12px;
+    border: 1px solid #3a4370;
+    background: var(--card);
+    color: var(--text);
+    font-size: 1rem;
+  }
+  .search-box input:focus { outline: none; border-color: var(--accent); }
+
+  .shops { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .shop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 15px 8px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: .95rem;
+    text-decoration: none;
+    color: #101223;
+    transition: transform .1s, filter .15s;
+  }
+  .shop:hover { filter: brightness(1.1); }
+  .shop:active { transform: scale(.97); }
+  .shop.amazon { background: #ff9900; }
+  .shop.ebay { background: #e9f0ff; }
+  .shop.google { background: #fff; }
+  .shop.ali { background: #ff4747; color: #fff; }
+
+  details.settings {
+    margin-top: 22px;
+    background: var(--card);
+    border-radius: 12px;
+    padding: 12px 16px;
+  }
+  details.settings summary { cursor: pointer; color: var(--muted); font-size: .9rem; font-weight: 600; }
+  details.settings .inner { margin-top: 12px; }
+  details.settings p { font-size: .82rem; color: var(--muted); line-height: 1.5; margin-bottom: 8px; }
+  details.settings input {
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid #3a4370;
+    background: var(--card2);
+    color: var(--text);
+    font-size: .9rem;
+  }
+  details.settings .row { display: flex; gap: 8px; margin-top: 8px; }
+  details.settings button {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--accent);
+    color: #101223;
+  }
+  details.settings button.ghost { background: #2c3560; color: var(--text); }
+  .keystate { font-size: .8rem; margin-top: 8px; }
+  .keystate.on { color: var(--ok); }
+  .keystate.off { color: var(--muted); }
+
+  footer { margin-top: 26px; text-align: center; color: #59619a; font-size: .78rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>📸 Snap &amp; <span>Shop</span></h1>
+    <p>Take or upload a picture — AI identifies the item and finds it in online shops.</p>
+  </header>
+
+  <div class="drop" id="drop">
+    <div class="icon">🖼️</div>
+    <p><strong>Tap to choose a photo</strong><br>or drag &amp; drop an image here</p>
+  </div>
+  <div class="btn-row">
+    <button class="btn" id="cameraBtn">📷 Take Photo</button>
+    <button class="btn secondary" id="galleryBtn">🗂️ From Gallery</button>
+  </div>
+  <input type="file" id="fileCamera" accept="image/*" capture="environment">
+  <input type="file" id="fileGallery" accept="image/*">
+
+  <div class="preview-wrap" id="previewWrap">
+    <img id="preview" alt="Your photo">
+  </div>
+
+  <div class="status" id="status"></div>
+  <div class="progress" id="progress"><i id="progressBar"></i></div>
+
+  <div class="results" id="results">
+    <div class="headline" id="headline">
+      <span class="engine" id="engineBadge">Free AI</span>
+      <div class="item" id="itemName"></div>
+      <div class="brand" id="brandName"></div>
+    </div>
+
+    <h2>Alternative matches — tap to use:</h2>
+    <div id="preds"></div>
+
+    <div class="search-box">
+      <label for="term">Search term (edit if needed):</label>
+      <input type="text" id="term" placeholder="e.g. coffee mug">
+    </div>
+
+    <div class="shops">
+      <a class="shop amazon" id="shopAmazon" target="_blank" rel="noopener">🛒 Amazon</a>
+      <a class="shop ebay" id="shopEbay" target="_blank" rel="noopener">🏷️ eBay</a>
+      <a class="shop google" id="shopGoogle" target="_blank" rel="noopener">🔎 Google Shopping</a>
+      <a class="shop ali" id="shopAli" target="_blank" rel="noopener">🧧 AliExpress</a>
+    </div>
+  </div>
+
+  <details class="settings" id="settings">
+    <summary>⚙️ Maximum accuracy (Claude AI vision)</summary>
+    <div class="inner">
+      <p>Paste an Anthropic API key to identify <strong>anything</strong> — including brand and exact model (e.g. "iPhone 16 Pro black"). The key is stored only on this device and sent only to Anthropic. Get one at <b>console.anthropic.com</b>. Without a key, the app uses free on-device AI.</p>
+      <input type="password" id="apiKey" placeholder="sk-ant-...">
+      <div class="row">
+        <button id="saveKey">Save key</button>
+        <button class="ghost" id="clearKey">Remove key</button>
+      </div>
+      <div class="keystate off" id="keyState">No key — using free on-device AI.</div>
+    </div>
+  </details>
+
+  <footer>
+    Free mode runs fully in your browser (Transformers.js) — photos never leave your device.<br>
+    With an API key, the photo is sent securely to Claude AI for exact identification.
+  </footer>
+</div>
+
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+env.allowLocalModels = false;
+
+/* ---------- elements ---------- */
+const $ = (id) => document.getElementById(id);
+const drop = $('drop'), preview = $('preview'), previewWrap = $('previewWrap');
+const statusEl = $('status'), results = $('results'), predsEl = $('preds');
+const termInput = $('term'), progress = $('progress'), progressBar = $('progressBar');
+const engineBadge = $('engineBadge'), itemName = $('itemName'), brandName = $('brandName');
+
+let currentUrl = null;
+let currentFile = null;
+let captioner = null, clip = null;
+let freeModelsLoading = null;
+
+/* ---------- API key handling ---------- */
+const KEY_STORE = 'snapshop_api_key';
+function getKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+function refreshKeyState() {
+  const has = !!getKey();
+  $('keyState').textContent = has
+    ? '✔ Key saved — using Claude AI vision (maximum accuracy).'
+    : 'No key — using free on-device AI.';
+  $('keyState').className = 'keystate ' + (has ? 'on' : 'off');
+}
+$('saveKey').onclick = () => {
+  const v = $('apiKey').value.trim();
+  if (!v) return;
+  try { localStorage.setItem(KEY_STORE, v); } catch (e) {}
+  $('apiKey').value = '';
+  refreshKeyState();
+  if (currentFile) classify(); // re-identify with better engine
+};
+$('clearKey').onclick = () => {
+  try { localStorage.removeItem(KEY_STORE); } catch (e) {}
+  refreshKeyState();
+};
+refreshKeyState();
+
+/* ---------- helpers ---------- */
+function setStatus(msg, loading) {
+  statusEl.textContent = msg;
+  statusEl.className = 'status' + (loading ? ' loading' : '');
+}
+
+/* Resize + compress the image, return base64 JPEG (no prefix) */
+function imageToBase64(imgEl, maxSide = 1024) {
+  const c = document.createElement('canvas');
+  let w = imgEl.naturalWidth, h = imgEl.naturalHeight;
+  const scale = Math.min(1, maxSide / Math.max(w, h));
+  c.width = Math.round(w * scale);
+  c.height = Math.round(h * scale);
+  c.getContext('2d').drawImage(imgEl, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
+/* ---------- input ---------- */
+$('cameraBtn').onclick = () => $('fileCamera').click();
+$('galleryBtn').onclick = () => $('fileGallery').click();
+drop.onclick = () => $('fileGallery').click();
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', (e) => {
+  e.preventDefault(); drop.classList.remove('drag');
+  if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+$('fileCamera').onchange = function () { if (this.files[0]) handleFile(this.files[0]); };
+$('fileGallery').onchange = function () { if (this.files[0]) handleFile(this.files[0]); };
+
+function handleFile(file) {
+  if (!file.type.match(/^image\//)) { setStatus('Please choose an image file.'); return; }
+  if (currentUrl) URL.revokeObjectURL(currentUrl);
+  currentFile = file;
+  currentUrl = URL.createObjectURL(file);
+  preview.onload = () => classify();
+  preview.src = currentUrl;
+  previewWrap.classList.add('show');
+  results.classList.remove('show');
+}
+
+/* ---------- classification router ---------- */
+async function classify() {
+  if (getKey()) {
+    try {
+      await classifyWithClaude();
+      return;
+    } catch (e) {
+      console.error(e);
+      setStatus('Claude AI failed (' + (e.message || 'error') + ') — falling back to free AI…', true);
+    }
+  }
+  await classifyFree();
+}
+
+/* ---------- engine 1: Claude vision (max accuracy) ---------- */
+async function classifyWithClaude() {
+  setStatus('Identifying with Claude AI…', true);
+  const b64 = imageToBase64(preview);
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': getKey(),
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5',
+      max_tokens: 300,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+          { type: 'text', text:
+            'Identify the main object/product in this photo for online shopping. ' +
+            'Reply with ONLY valid JSON, no other text: ' +
+            '{"item": "<short generic name>", "brand_model": "<brand and exact model if recognizable, else null>", ' +
+            '"search_term": "<best shopping search query>", "alternatives": ["<2-3 alternative search queries>"]}' }
+        ]
+      }]
+    })
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || ('HTTP ' + resp.status));
+  }
+  const data = await resp.json();
+  let text = (data.content?.[0]?.text || '').trim().replace(/^```json?\s*|\s*```$/g, '');
+  const r = JSON.parse(text);
+  showResult({
+    engine: 'Claude AI',
+    pro: true,
+    item: r.item || r.search_term,
+    brand: r.brand_model && r.brand_model !== 'null' ? r.brand_model : '',
+    searchTerm: r.search_term || r.item,
+    alternatives: Array.isArray(r.alternatives) ? r.alternatives : []
+  });
+}
+
+/* ---------- engine 2: free on-device (caption + CLIP) ---------- */
+const PRODUCTS = [
+  'smartphone','mobile phone','laptop','tablet','smartwatch','headphones',
+  'wireless earbuds','bluetooth speaker','television','computer monitor',
+  'keyboard','computer mouse','game controller','gaming console','camera',
+  'drone','printer','wifi router','power bank','phone charger','phone case',
+  'usb cable','external hard drive','microphone','projector','e-reader',
+  'virtual reality headset','security camera','calculator',
+  'backpack','handbag','wallet','suitcase','sunglasses','eyeglasses',
+  'wristwatch','ring','necklace','bracelet','earrings',
+  't-shirt','hoodie','jacket','coat','jeans','dress','skirt','shorts',
+  'sneakers','running shoes','boots','sandals','high heel shoes','hat',
+  'baseball cap','scarf','gloves','belt','socks','tie',
+  'coffee mug','water bottle','thermos','plate','bowl','frying pan',
+  'cooking pot','electric kettle','toaster','blender','coffee machine',
+  'microwave oven','air fryer','refrigerator','washing machine','dishwasher',
+  'vacuum cleaner','clothes iron','electric fan','air conditioner','heater',
+  'knife set','cutting board','rice cooker','stand mixer',
+  'desk lamp','ceiling light','chair','office chair','sofa','table','desk',
+  'bed','mattress','pillow','blanket','curtains','rug','mirror',
+  'wall clock','picture frame','plant pot','artificial plant','candle',
+  'bookshelf','wardrobe',
+  'book','notebook','pen','pencil','scissors','toy car','doll',
+  'teddy bear','lego set','jigsaw puzzle','board game','action figure',
+  'bicycle','electric scooter','skateboard','helmet','soccer ball',
+  'basketball','tennis racket','dumbbell','yoga mat','treadmill',
+  'fishing rod','camping tent','sleeping bag','umbrella','flashlight',
+  'golf club','boxing gloves',
+  'hammer','screwdriver','power drill','wrench','pliers','tape measure',
+  'ladder','paint brush','lawn mower','garden hose','toolbox','chainsaw',
+  'perfume bottle','lipstick','makeup brush set','hair dryer',
+  'hair straightener','electric shaver','electric toothbrush',
+  'shampoo bottle','towel','sunscreen',
+  'baby stroller','baby car seat','baby bottle','dog leash','dog bed',
+  'cat tree','pet food bowl','aquarium','bird cage',
+  'guitar','piano keyboard','violin','drum set','car tire','car battery',
+  'dashcam','motorcycle helmet'
+];
+
+function loadFreeModels() {
+  if (freeModelsLoading) return freeModelsLoading;
+  freeModelsLoading = (async () => {
+    progress.classList.add('show');
+    const cb = (p) => {
+      if (p.status === 'progress' && p.total) {
+        progressBar.style.width = Math.round((p.loaded / p.total) * 100) + '%';
+      }
+    };
+    setStatus('Downloading free AI models (first time only, then cached)…', true);
+    captioner = await pipeline('image-to-text', 'Xenova/vit-gpt2-image-captioning', { progress_callback: cb });
+    clip = await pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch16', { progress_callback: cb });
+    progress.classList.remove('show');
+  })();
+  return freeModelsLoading;
+}
+
+/* turn a caption like "a black cell phone sitting on a table" into a search term */
+function captionToTerm(caption) {
+  let t = caption.toLowerCase()
+    .replace(/^(a |an |the )?(close[- ]?up (photo |picture |view |shot )?of |photo of |picture of |image of |view of |shot of )+/g, '')
+    .split(/\s+(?:sitting|standing|laying|lying|placed|resting|hanging|on top of|on a |on the |in a |in the |next to|near |with a |with the |is |are )/)[0]
+    .replace(/^(a|an|the)\s+/, '')
+    .trim();
+  return t || caption;
+}
+
+async function classifyFree() {
+  await loadFreeModels();
+  setStatus('Identifying item…', true);
+  const [capOut, clipOut] = await Promise.all([
+    captioner(currentUrl),
+    clip(currentUrl, PRODUCTS, { hypothesis_template: 'a product photo of a {}' })
+  ]);
+  const caption = capOut?.[0]?.generated_text || '';
+  const term = captionToTerm(caption);
+  const alts = clipOut.slice(0, 3).map(p => p.label);
+  showResult({
+    engine: 'Free AI',
+    pro: false,
+    item: term,
+    brand: '',
+    searchTerm: term,
+    alternatives: alts.filter(a => a !== term)
+  });
+}
+
+/* ---------- render ---------- */
+function showResult(r) {
+  engineBadge.textContent = r.engine;
+  engineBadge.className = 'engine' + (r.pro ? ' pro' : '');
+  itemName.textContent = r.item;
+  brandName.textContent = r.brand;
+  brandName.style.display = r.brand ? 'block' : 'none';
+
+  predsEl.innerHTML = '';
+  const options = [r.searchTerm, ...r.alternatives.filter(a => a && a !== r.searchTerm)];
+  options.forEach((label, i) => {
+    const div = document.createElement('div');
+    div.className = 'pred' + (i === 0 ? ' selected' : '');
+    div.innerHTML = '<span class="name">' + label + '</span>' + (i === 0 ? '<span class="conf">best</span>' : '');
+    div.onclick = () => {
+      document.querySelectorAll('.pred').forEach(el => el.classList.remove('selected'));
+      div.classList.add('selected');
+      termInput.value = label;
+      updateLinks();
+    };
+    predsEl.appendChild(div);
+  });
+
+  termInput.value = r.searchTerm;
+  updateLinks();
+  results.classList.add('show');
+  setStatus('Done! Tap a shop below to find this item.');
+}
+
+function updateLinks() {
+  const q = encodeURIComponent(termInput.value.trim());
+  $('shopAmazon').href = 'https://www.amazon.com/s?k=' + q;
+  $('shopEbay').href = 'https://www.ebay.com/sch/i.html?_nkw=' + q;
+  $('shopGoogle').href = 'https://www.google.com/search?tbm=shop&q=' + q;
+  $('shopAli').href = 'https://www.aliexpress.com/wholesale?SearchText=' + q;
+}
+termInput.addEventListener('input', updateLinks);
+
+setStatus('Ready! Choose or take a photo.');
+</script>
+</body>
+</html>
